@@ -200,32 +200,62 @@ const DEFAULT_EVENTS = [
   {
     id: "evt-vip",
     title: "VIP Private 1-on-1",
-    teaser: "Private night with one creator. You + her only.",
+    teaser: "You + one creator. Door locked. Clothes optional. All night if she wants you.",
     price: 150000,
     seats_left: 3,
     seats_total: 10,
     emoji: "🔥",
-    bg: "https://images.unsplash.com/photo-1519677100203-a0e668c92439?w=800&q=60",
+    bg: "/pay-bg-4.jpg",
   },
   {
     id: "evt-orgy",
     title: "Exclusive Orgy Night",
-    teaser: "Orgy night with our creators. 2 girls to 1 guy. Selected seats only.",
+    teaser: "2 girls to 1 guy. Soft lights. No phones. Selected seats only — once full, it’s closed.",
     price: 100000,
     seats_left: 6,
     seats_total: 18,
     emoji: "💋",
-    bg: "https://images.unsplash.com/photo-1566737236500-c8ac43014a67?w=800&q=60",
+    bg: "/auth-bg-1.jpg",
   },
   {
     id: "evt-camera",
     title: "No-Camera Private Party",
-    teaser: "Phones locked away. Creators only. What happens stays in the room.",
+    teaser: "Phones in a box at the door. Nude welcome. What happens stays in the room.",
     price: 130000,
     seats_left: 4,
     seats_total: 14,
     emoji: "🔒",
-    bg: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=60",
+    bg: "/pay-bg-1.jpg",
+  },
+  {
+    id: "evt-oil",
+    title: "Oil & Skin Night",
+    teaser: "Warm oil, full body, slow hands. One creator focuses on you until you’re done.",
+    price: 120000,
+    seats_left: 5,
+    seats_total: 12,
+    emoji: "✨",
+    bg: "/auth-bg-2.jpg",
+  },
+  {
+    id: "evt-duo",
+    title: "Two Girls, One Room",
+    teaser: "Two creators. One bed. They already know what they’re doing to you.",
+    price: 180000,
+    seats_left: 2,
+    seats_total: 8,
+    emoji: "💕",
+    bg: "/pay-bg-2.jpg",
+  },
+  {
+    id: "evt-midnight",
+    title: "Midnight After-Party",
+    teaser: "After 12am only. Lingerie optional. Loud music, soft bodies, no names exchanged.",
+    price: 90000,
+    seats_left: 8,
+    seats_total: 20,
+    emoji: "🌙",
+    bg: "/auth-bg-4.jpg",
   },
 ];
 
@@ -2357,8 +2387,11 @@ async function requestService(
   if (!session || view === "auth") {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-6 overflow-hidden">
-        {/* 2x2 collage — upload auth-bg-1.jpg … auth-bg-4.jpg to public/ */}
-        <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+        {/* 2x2 collage — +60% brightness */}
+        <div
+          className="absolute inset-0 grid grid-cols-2 grid-rows-2"
+          style={{ filter: "brightness(1.6) contrast(1.05) saturate(1.1)" }}
+        >
           {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
@@ -2367,10 +2400,10 @@ async function requestService(
             />
           ))}
         </div>
-        {/* Dim so form stays readable — not too transparent */}
-        <div className="absolute inset-0 bg-black/50" />
-        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/45 to-black/70" />
-        <div className="absolute inset-0 bg-pink-950/15 pointer-events-none" />
+        {/* Lighter dim so bright collage still shows */}
+        <div className="absolute inset-0 bg-black/28" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/30 to-black/55" />
+        <div className="absolute inset-0 bg-pink-950/10 pointer-events-none" />
         <div className="max-w-md w-full relative z-10">
           <h1 className="text-3xl font-bold text-pink-500 text-center mb-2 drop-shadow-lg">Lagos Girls</h1>
           <p className="text-center text-[13px] text-pink-200/80 mb-6">Lagos · naughty · private</p>
@@ -4735,8 +4768,11 @@ async function requestService(
 {/* Payment sheet — Flutterwave + screenshot */}
         {paySheet && (
           <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3">
-            {/* 2x2 collage — upload pay-bg-1.jpg … pay-bg-4.jpg to public/ */}
-            <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+            {/* 2x2 collage — +70% brightness (payment dopamine) */}
+            <div
+              className="absolute inset-0 grid grid-cols-2 grid-rows-2"
+              style={{ filter: "brightness(1.7) contrast(1.08) saturate(1.15)" }}
+            >
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
@@ -4745,8 +4781,8 @@ async function requestService(
                 />
               ))}
             </div>
-            <div className="absolute inset-0 bg-black/50" />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/50 to-black/75" />
+            <div className="absolute inset-0 bg-black/22" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/35 to-black/60" />
             <div className="relative w-full max-w-sm bg-zinc-950/92 backdrop-blur-md border border-pink-900/40 rounded-2xl p-5 max-h-[92vh] overflow-y-auto shadow-2xl shadow-pink-900/30">
               {/* Who / what */}
               <div className="flex items-center gap-3 mb-4">
