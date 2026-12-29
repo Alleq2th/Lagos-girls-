@@ -191,12 +191,13 @@ function notifyPhone(title: string, body: string, url = "/") {
 
     if (navigator.serviceWorker) {
       navigator.serviceWorker.ready.then((reg) => {
-        reg.showNotification(title, {
+        const opts: any = {
           body,
           icon: "/icon-192.png",
           data: { url },
           tag: "lagos-girls",
-        });
+        };
+        reg.showNotification(title, opts);
       }).catch(() => {
         new Notification(title, { body, icon: "/icon-192.png" });
       });
