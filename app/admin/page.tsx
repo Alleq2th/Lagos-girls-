@@ -12,7 +12,6 @@ function notifyAdminPhone(title: string, body: string) {
           body,
           icon: "/icon-192.png",
           tag: "lg-admin-unlock",
-          renotify: true,
         });
       }).catch(() => new Notification(title, { body, icon: "/icon-192.png" }));
     } else {
