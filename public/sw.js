@@ -29,7 +29,6 @@ self.addEventListener("push", (event) => {
       vibrate: [120, 60, 120],
       requireInteraction: false,
       tag: data.tag || "lagos-girls",
-      renotify: true,
     })
   );
 });
@@ -60,7 +59,6 @@ self.addEventListener("message", (event) => {
       icon: "/icon-192.png",
       data: { url: url || "/" },
       tag: "lagos-local",
-      renotify: true,
     })
   );
 });
