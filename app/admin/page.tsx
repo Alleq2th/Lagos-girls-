@@ -6,14 +6,15 @@ function notifyAdminPhone(title: string, body: string) {
   try {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission !== "granted") return;
+    const opts: any = { body, icon: "/icon-192.png", tag: "lg-admin-unlock" };
     if (navigator.serviceWorker) {
-      navigator.serviceWorker.ready.then((reg) => {
-        reg.showNotification(title, {
-          body,
-          icon: "/icon-192.png",
-          tag: "lg-admin-unlock",
+      navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title, opts))
+        .catch(() => {
+          try {
+            new Notification(title, { body, icon: "/icon-192.png" });
+          } catch {}
         });
-      }).catch(() => new Notification(title, { body, icon: "/icon-192.png" }));
     } else {
       new Notification(title, { body, icon: "/icon-192.png" });
     }
