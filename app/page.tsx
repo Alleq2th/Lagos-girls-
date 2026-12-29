@@ -196,7 +196,6 @@ function notifyPhone(title: string, body: string, url = "/") {
           icon: "/icon-192.png",
           data: { url },
           tag: "lagos-girls",
-          renotify: true,
         });
       }).catch(() => {
         new Notification(title, { body, icon: "/icon-192.png" });
