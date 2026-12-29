@@ -2357,15 +2357,20 @@ async function requestService(
   if (!session || view === "auth") {
     return (
       <div className="min-h-screen relative flex items-center justify-center p-6 overflow-hidden">
-        {/* Mood background — replace /auth-bg.jpg when you upload */}
-        <div
-          className="absolute inset-0 bg-cover bg-center scale-105"
-          style={{
-            backgroundImage:
-              "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.75) 45%, rgba(0,0,0,0.92) 100%), url('/auth-bg.jpg')",
-          }}
-        />
-        <div className="absolute inset-0 bg-pink-950/20 mix-blend-multiply pointer-events-none" />
+        {/* 2x2 collage — upload auth-bg-1.jpg … auth-bg-4.jpg to public/ */}
+        <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+          {[1, 2, 3, 4].map((n) => (
+            <div
+              key={n}
+              className="bg-cover bg-center"
+              style={{ backgroundImage: `url('/auth-bg-${n}.jpg')` }}
+            />
+          ))}
+        </div>
+        {/* Dim so form stays readable — not too transparent */}
+        <div className="absolute inset-0 bg-black/50" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/45 to-black/70" />
+        <div className="absolute inset-0 bg-pink-950/15 pointer-events-none" />
         <div className="max-w-md w-full relative z-10">
           <h1 className="text-3xl font-bold text-pink-500 text-center mb-2 drop-shadow-lg">Lagos Girls</h1>
           <p className="text-center text-[13px] text-pink-200/80 mb-6">Lagos · naughty · private</p>
@@ -4730,15 +4735,19 @@ async function requestService(
 {/* Payment sheet — Flutterwave + screenshot */}
         {paySheet && (
           <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3">
-            <div
-              className="absolute inset-0 bg-cover bg-center"
-              style={{
-                backgroundImage:
-                  "linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.88) 50%, rgba(0,0,0,0.95) 100%), url('/pay-bg.jpg')",
-              }}
-            />
+            {/* 2x2 collage — upload pay-bg-1.jpg … pay-bg-4.jpg to public/ */}
+            <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="bg-cover bg-center"
+                  style={{ backgroundImage: `url('/pay-bg-${n}.jpg')` }}
+                />
+              ))}
+            </div>
             <div className="absolute inset-0 bg-black/50" />
-            <div className="relative w-full max-w-sm bg-zinc-950/95 backdrop-blur-md border border-pink-900/40 rounded-2xl p-5 max-h-[92vh] overflow-y-auto shadow-2xl shadow-pink-900/30">
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/50 to-black/75" />
+            <div className="relative w-full max-w-sm bg-zinc-950/92 backdrop-blur-md border border-pink-900/40 rounded-2xl p-5 max-h-[92vh] overflow-y-auto shadow-2xl shadow-pink-900/30">
               {/* Who / what */}
               <div className="flex items-center gap-3 mb-4">
                 {paySheet.girlAvatar ? (
