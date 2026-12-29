@@ -1,6 +1,50 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+
+function notifyAdminPhone(title: string, body: string) {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted") return;
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg.showNotification(title, {
+          body,
+          icon: "/icon-192.png",
+          tag: "lg-admin-unlock",
+          renotify: true,
+        });
+      }).catch(() => new Notification(title, { body, icon: "/icon-192.png" }));
+    } else {
+      new Notification(title, { body, icon: "/icon-192.png" });
+    }
+  } catch {}
+}
+
+async function enableAdminNotifications() {
+  try {
+    if (!("Notification" in window)) {
+      alert("This browser does not support notifications");
+      return false;
+    }
+    if ("serviceWorker" in navigator) {
+      try {
+        await navigator.serviceWorker.register("/sw.js");
+      } catch {}
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === "granted") {
+      notifyAdminPhone("Lagos Girls Admin", "Phone alerts ON — new payments will pop up here.");
+      try { localStorage.setItem("lg_admin_notif", "1"); } catch {}
+      return true;
+    }
+    alert("Permission denied. Enable notifications in phone browser settings for this site.");
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -97,6 +141,36 @@ export default function AdminPage() {
 
   const avatarRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // Phone pop-up when a new unlock/payment request arrives
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let lastCount = -1;
+    const tick = async () => {
+      try {
+        await loadUnlockRequests();
+      } catch {}
+    };
+    const id = setInterval(tick, 20000);
+    tick();
+    return () => clearInterval(id);
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (pendingUnlocks.length <= 0) return;
+    try {
+      const prev = Number(sessionStorage.getItem("lg_unlock_n") || "0");
+      if (pendingUnlocks.length > prev && prev >= 0 && Notification.permission === "granted") {
+        const newest = pendingUnlocks[0];
+        notifyAdminPhone(
+          "New payment / unlock",
+          `${newest?.label || "Request"} — ${newest?.user || newest?.user_id || "user"}`
+        );
+      }
+      sessionStorage.setItem("lg_unlock_n", String(pendingUnlocks.length));
+    } catch {}
+  }, [pendingUnlocks, isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -1841,6 +1915,19 @@ export default function AdminPage() {
         {/* UNLOCKS */}
         {tab === "unlocks" && (
           <div>
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await enableAdminNotifications();
+                if (ok) setMessage("Phone notifications enabled");
+              }}
+              className="w-full mb-3 bg-pink-600 hover:bg-pink-700 text-white font-semibold py-3 rounded-xl text-sm"
+            >
+              Enable phone pop-up alerts
+            </button>
+            <p className="text-[11px] text-gray-500 mb-3">
+              Chrome on your phone → open Admin → tap this → Allow. Add site to Home Screen for better alerts.
+            </p>
             <div className="flex items-center justify-between mb-4">
               <p className="text-xs text-gray-500">
                 Users transfer to OPay Lagos Girls Admin → screenshot → appear here. Approve after you confirm.
