@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "../lib/supabase";
-import { smartFeedSort, shuffleArray, orderFullFeed, mixLeaksIntoFeed } from "../lib/algorithm";
+import { smartFeedSort, shuffleArray, orderFullFeed, mixLeaksIntoFeed, diversifyByCreator } from "../lib/algorithm";
 import {
   getPersonality,
   getPersonalityTraits,
@@ -135,6 +135,34 @@ function parsePostMedia(post: any): {
   };
 }
 
+function requestAppNotifications() {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission === "granted") return;
+    if (Notification.permission !== "denied") {
+      Notification.requestPermission().then((perm) => {
+        if (perm === "granted") {
+          try {
+            new Notification("Lagos Girls", {
+              body: "Notifications on — we will alert you on new unlocks & messages.",
+              icon: "/icon-192.png",
+            });
+          } catch {}
+        }
+      });
+    }
+  } catch {}
+}
+
+function notifyPhone(title: string, body: string) {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission === "granted") {
+      new Notification(title, { body, icon: "/icon-192.png" });
+    }
+  } catch {}
+}
+
 function feedUserKey(session: any) {
   return session?.user?.id || "anon";
 }
@@ -143,10 +171,9 @@ function orderPostsFor(posts: any[], feedType: "home" | "reels", session: any, f
   const ordered = orderFullFeed(posts, feedType, feedUserKey(session), {
     followingIds: followingIds || [],
   });
-  // Home feed: ~3 normal posts, then 1 leak (leaks don't dominate)
   if (feedType === "home") return mixLeaksIntoFeed(ordered, 3);
-  // Reels leaks tab is filtered separately; girls tab has no leaks
-  return ordered;
+  // Reels: strict one creator at a time
+  return diversifyByCreator(ordered);
 }
 
 function isLeakPost(post: any) {
@@ -221,6 +248,7 @@ export default function Home() {
     | "chat"
   >("age");
   const [posts, setPosts] = useState<any[]>([]);
+  const [leaksPosts, setLeaksPosts] = useState<any[]>([]);
   const [feedPage, setFeedPage] = useState(0);
   const [feedHasMore, setFeedHasMore] = useState(true);
   const [feedLoadingMore, setFeedLoadingMore] = useState(false);
@@ -674,6 +702,42 @@ export default function Home() {
     }
   }, [view, reelTab]);
 
+  // Reels: only the visible video plays; pause others (IG-style)
+  useEffect(() => {
+    if (view !== "reels") return;
+    const root = document.querySelector(".reels-container");
+    if (!root) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((en) => {
+          const v = en.target as HTMLVideoElement;
+          if (en.isIntersecting && en.intersectionRatio >= 0.55) {
+            const play = v.play();
+            if (play) play.catch(() => {});
+          } else {
+            try {
+              v.pause();
+            } catch {}
+          }
+        });
+      },
+      { root, threshold: [0.55, 0.75] }
+    );
+
+    const observeAll = () => {
+      root.querySelectorAll("video[data-reel-video]").forEach((v) => io.observe(v));
+    };
+    observeAll();
+    const mo = new MutationObserver(observeAll);
+    mo.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
+  }, [view, reelTab, posts.length]);
+
   useEffect(() => {
     if (!callUI) return;
     const tmr = setTimeout(() => {
@@ -745,6 +809,8 @@ export default function Home() {
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<"GUY" | "GIRL">("GUY");
   const [agreed, setAgreed] = useState(false);
+  const [agreedNaughty, setAgreedNaughty] = useState(false);
+  const [showNaughtyInfo, setShowNaughtyInfo] = useState(false);
 
   // Profile
   const [displayName, setDisplayName] = useState("");
@@ -1118,7 +1184,8 @@ export default function Home() {
             for (const p of postsWithStats) {
               if (!seen.has(p.id)) merged.push(p);
             }
-            return merged;
+            // Always re-mix so load-more cannot create leak stacks
+            return mixLeaksIntoFeed(merged, 3);
           });
         }
       } else if (reset) {
@@ -1141,7 +1208,8 @@ export default function Home() {
   /** Dedicated leak fetch — not limited to first feed page */
   async function loadLeaks() {
     try {
-      const { data, error } = await supabase
+      // Primary: caption tag
+      let { data, error } = await supabase
         .from("posts")
         .select(
           `*, profiles (id, username, display_name, avatar_url, role, location, services)`
@@ -1150,15 +1218,39 @@ export default function Home() {
         .order("created_at", { ascending: false })
         .limit(80);
       if (error) {
-        console.error("loadLeaks", error);
+        console.error("loadLeaks caption", error);
+        // Fallback: recent posts, filter client-side (JSON leak flag)
+        const r2 = await supabase
+          .from("posts")
+          .select(
+            `*, profiles (id, username, display_name, avatar_url, role, location, services)`
+          )
+          .order("created_at", { ascending: false })
+          .limit(120);
+        data = (r2.data || []).filter((p: any) => {
+          if (String(p.caption || "").includes("__leak__")) return true;
+          try {
+            const j =
+              typeof p.media_url === "string"
+                ? JSON.parse(p.media_url)
+                : p.media_url;
+            return !!(j && j.leak);
+          } catch {
+            return false;
+          }
+        });
+      }
+      if (!data?.length) {
+        setLeaksPosts([]);
         return;
       }
-      if (!data?.length) return;
       const enriched = await enrichPosts(data);
+      setLeaksPosts(diversifyByCreator(enriched));
+      // Light mix into home feed only (3 normal : 1 leak)
       setPosts((prev) => {
         const byId = new Map(prev.map((p) => [p.id, p]));
         for (const p of enriched) byId.set(p.id, p);
-        return Array.from(byId.values());
+        return mixLeaksIntoFeed(Array.from(byId.values()), 3);
       });
     } catch (e) {
       console.error(e);
@@ -1672,6 +1764,7 @@ async function requestService(
   // ========== AUTH ==========
   async function handleSignUp() {
     if (!agreed) return setMessage("You must confirm you are 18+");
+    if (!agreedNaughty) return setMessage("Confirm you are here to have fun (naughty consent)");
     if (!password || !username) return setMessage("Username and password required");
 
     const finalEmail = email || `${username.toLowerCase().replace(/[^a-z0-9]/g, "")}${Date.now()}@gmail.com`;
@@ -2263,10 +2356,20 @@ async function requestService(
   // ========== AUTH SCREEN (only when truly logged out) ==========
   if (!session || view === "auth") {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center p-6">
-        <div className="max-w-md w-full">
-          <h1 className="text-3xl font-bold text-pink-500 text-center mb-8">Lagos Girls</h1>
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4">
+      <div className="min-h-screen relative flex items-center justify-center p-6 overflow-hidden">
+        {/* Mood background — replace /auth-bg.jpg when you upload */}
+        <div
+          className="absolute inset-0 bg-cover bg-center scale-105"
+          style={{
+            backgroundImage:
+              "linear-gradient(180deg, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.75) 45%, rgba(0,0,0,0.92) 100%), url('/auth-bg.jpg')",
+          }}
+        />
+        <div className="absolute inset-0 bg-pink-950/20 mix-blend-multiply pointer-events-none" />
+        <div className="max-w-md w-full relative z-10">
+          <h1 className="text-3xl font-bold text-pink-500 text-center mb-2 drop-shadow-lg">Lagos Girls</h1>
+          <p className="text-center text-[13px] text-pink-200/80 mb-6">Lagos · naughty · private</p>
+          <div className="bg-black/70 backdrop-blur-md border border-zinc-700/80 rounded-2xl p-6 space-y-4 shadow-2xl shadow-pink-900/20">
             <input
               type="text"
               placeholder="Username"
@@ -2307,7 +2410,7 @@ async function requestService(
             </select>
 
             <label className="flex items-start gap-3 text-sm text-gray-300">
-              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1" />
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 accent-pink-500" />
               <span>
                 I confirm I am 18+ and agree to the{" "}
                 <button
@@ -2319,6 +2422,62 @@ async function requestService(
                 </button>
               </span>
             </label>
+
+            <label className="flex items-start gap-3 text-sm text-gray-300">
+              <input
+                type="checkbox"
+                checked={agreedNaughty}
+                onChange={(e) => setAgreedNaughty(e.target.checked)}
+                className="mt-1 accent-pink-500"
+              />
+              <span>
+                I confirm I am naughty &amp; here to have fun. The girls here are freaks — and so am I.{" "}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowNaughtyInfo(true);
+                  }}
+                  className="text-pink-500 underline font-medium"
+                >
+                  Read more
+                </button>
+              </span>
+            </label>
+
+            {showNaughtyInfo && (
+              <div className="fixed inset-0 z-[80] bg-black/85 flex items-end sm:items-center justify-center p-4">
+                <div className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-2xl p-5 max-h-[70vh] overflow-y-auto">
+                  <h3 className="text-lg font-bold text-pink-400 mb-2">Naughty &amp; freaks</h3>
+                  <p className="text-[13px] text-gray-300 leading-relaxed mb-3">
+                    Lagos Girls is for adults who want flirty, explicit, and private fun.
+                    By checking this box you confirm you are here for adult entertainment,
+                    you understand the content is sexual in nature, and you want that experience.
+                  </p>
+                  <p className="text-[13px] text-gray-400 leading-relaxed mb-4">
+                    You are not forced to buy anything. You can browse, then pay only if you choose
+                    Premium, unlocks, gifts, or services. Have fun responsibly.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAgreedNaughty(true);
+                      setShowNaughtyInfo(false);
+                    }}
+                    className="w-full bg-pink-600 py-3 rounded-xl font-semibold text-sm"
+                  >
+                    I understand — I&apos;m here to have fun
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNaughtyInfo(false)}
+                    className="w-full mt-2 text-gray-400 text-sm py-2"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
 
             {message && <p className="text-center text-sm text-pink-400">{message}</p>}
 
@@ -2680,6 +2839,8 @@ async function requestService(
                           style={{
                             WebkitOverflowScrolling: "touch",
                             scrollBehavior: "smooth",
+                            scrollSnapType: "x mandatory",
+                            scrollSnapStop: "always",
                           }}
                           onScroll={(e) => {
                             if (!multi) return;
@@ -2730,8 +2891,8 @@ async function requestService(
                                   key={i}
                                   className={`h-1.5 rounded-full transition-all duration-200 ${
                                     i === page
-                                      ? "w-4 bg-pink-500"
-                                      : "w-1.5 bg-white/40"
+                                      ? "w-5 bg-pink-500"
+                                      : "w-1.5 bg-white"
                                   }`}
                                 />
                               ))}
@@ -4083,7 +4244,7 @@ async function requestService(
             )}
 
         {view === "reels" && (
-          <div className="fixed inset-0 z-30 bg-black overflow-y-scroll snap-y snap-mandatory">
+          <div className="reels-container fixed inset-0 z-30">
             {/* Girls | Leaks tabs */}
             <div className="fixed top-0 left-0 right-0 z-50 pt-[env(safe-area-inset-top)] bg-gradient-to-b from-black/90 to-transparent">
               <div className="max-w-lg mx-auto flex items-center justify-center gap-6 py-3">
@@ -4113,16 +4274,20 @@ async function requestService(
             </div>
             {(() => {
               const reelPosts = orderPostsFor(
-                posts.filter((p) => {
-                  const leak =
-                    parsePostMedia(p).isLeak ||
-                    String(p.caption || "").includes("__leak__") ||
-                    (typeof p.media_url === "string" &&
-                      p.media_url.includes('"leak"'));
-                  if (reelTab === "leaks") return !!leak;
-                  // Girls tab: normal videos only, never leaks
-                  return p.media_type === "video" && !leak;
-                }),
+                reelTab === "leaks"
+                  ? leaksPosts.length
+                    ? leaksPosts
+                    : posts.filter(
+                        (p) =>
+                          parsePostMedia(p).isLeak ||
+                          String(p.caption || "").includes("__leak__")
+                      )
+                  : posts.filter((p) => {
+                      const leak =
+                        parsePostMedia(p).isLeak ||
+                        String(p.caption || "").includes("__leak__");
+                      return p.media_type === "video" && !leak;
+                    }),
                 "reels",
                 session,
                 followingIds
@@ -4165,14 +4330,29 @@ async function requestService(
                   return (
                     <div
                       key={post.id}
-                      className="h-[100dvh] w-full snap-start relative flex items-center justify-center bg-black"
+                      className="reel-item"
                     >
                       <div className="relative h-full w-full max-w-[min(100%,calc(100dvh*9/16))] mx-auto bg-black">
-                        <div className="absolute inset-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar">
+                        <div
+                          className="absolute inset-0 flex overflow-x-auto snap-x snap-mandatory no-scrollbar"
+                          style={{
+                            WebkitOverflowScrolling: "touch",
+                            scrollSnapType: "x mandatory",
+                            scrollSnapStop: "always",
+                          }}
+                          onScroll={(e) => {
+                            const el = e.currentTarget;
+                            const w = el.clientWidth || 1;
+                            const i = Math.round(el.scrollLeft / w);
+                            setCarouselPage((prev) =>
+                              prev[post.id] === i ? prev : { ...prev, [post.id]: i }
+                            );
+                          }}
+                        >
                           {showUrls.map((src, idx) => (
                             <div
                               key={idx}
-                              className="min-w-full h-full snap-center relative shrink-0"
+                              className="min-w-full h-full snap-center snap-always relative shrink-0"
                             >
                               {showTypes[idx] === "image" ||
                               (!showTypes[idx]?.includes("video") &&
@@ -4185,35 +4365,37 @@ async function requestService(
                                 />
                               ) : (
                                 <video
+                                  data-reel-video
                                   src={src}
-                                  className="absolute inset-0 w-full h-full object-cover"
+                                  className="reel-video absolute inset-0 w-full h-full object-cover"
                                   loop
                                   playsInline
                                   muted
-                                  autoPlay
-                                  preload="auto"
-                                  ref={(el) => {
-                                    if (!el) return;
-                                    if (paused) el.pause();
-                                    else el.play().catch(() => {});
-                                  }}
-                                  onClick={() =>
+                                  preload="metadata"
+                                  onClick={(e) => {
+                                    const v = e.currentTarget;
+                                    if (v.paused) v.play().catch(() => {});
+                                    else v.pause();
                                     setReelPaused((prev) => ({
                                       ...prev,
-                                      [post.id]: !prev[post.id],
-                                    }))
-                                  }
+                                      [post.id]: !v.paused,
+                                    }));
+                                  }}
                                 />
                               )}
                             </div>
                           ))}
                         </div>
                         {showUrls.length > 1 && (
-                          <div className="absolute top-14 left-0 right-0 flex justify-center gap-1 z-20">
+                          <div className="absolute top-14 left-0 right-0 flex justify-center gap-1 z-20 px-8">
                             {showUrls.map((_, i) => (
                               <span
                                 key={i}
-                                className="h-0.5 flex-1 max-w-[40px] rounded bg-white/40"
+                                className={`h-0.5 flex-1 max-w-[48px] rounded transition-colors ${
+                                  i === (carouselPage[post.id] || 0)
+                                    ? "bg-pink-500"
+                                    : "bg-white"
+                                }`}
                               />
                             ))}
                           </div>
@@ -4547,8 +4729,16 @@ async function requestService(
 
 {/* Payment sheet — Flutterwave + screenshot */}
         {paySheet && (
-          <div className="fixed inset-0 z-[80] bg-black/90 flex items-end sm:items-center justify-center p-3">
-            <div className="w-full max-w-sm bg-zinc-950 border border-zinc-700 rounded-2xl p-5 max-h-[92vh] overflow-y-auto">
+          <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-3">
+            <div
+              className="absolute inset-0 bg-cover bg-center"
+              style={{
+                backgroundImage:
+                  "linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.88) 50%, rgba(0,0,0,0.95) 100%), url('/pay-bg.jpg')",
+              }}
+            />
+            <div className="absolute inset-0 bg-black/50" />
+            <div className="relative w-full max-w-sm bg-zinc-950/95 backdrop-blur-md border border-pink-900/40 rounded-2xl p-5 max-h-[92vh] overflow-y-auto shadow-2xl shadow-pink-900/30">
               {/* Who / what */}
               <div className="flex items-center gap-3 mb-4">
                 {paySheet.girlAvatar ? (
