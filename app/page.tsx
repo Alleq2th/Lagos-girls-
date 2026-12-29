@@ -135,31 +135,76 @@ function parsePostMedia(post: any): {
   };
 }
 
-function requestAppNotifications() {
+/** Register service worker so notifications can pop on the phone */
+function registerLagosSW(): Promise<ServiceWorkerRegistration | null> {
+  return new Promise((resolve) => {
+    try {
+      if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+        resolve(null);
+        return;
+      }
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((reg) => resolve(reg))
+        .catch(() => resolve(null));
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function requestAppNotifications() {
   try {
     if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission === "granted") return;
-    if (Notification.permission !== "denied") {
-      Notification.requestPermission().then((perm) => {
-        if (perm === "granted") {
-          try {
-            new Notification("Lagos Girls", {
-              body: "Notifications on — we will alert you on new unlocks & messages.",
-              icon: "/icon-192.png",
-            });
-          } catch {}
-        }
-      });
+    await registerLagosSW();
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+    }
+    if (perm === "granted") {
+      notifyPhone(
+        "Lagos Girls",
+        "Phone alerts on. You will get pop-ups for unlocks & payments."
+      );
+      try {
+        localStorage.setItem("lg_notif_on", "1");
+      } catch {}
     }
   } catch {}
 }
 
-function notifyPhone(title: string, body: string) {
+function notifyPhone(title: string, body: string, url = "/") {
   try {
     if (typeof window === "undefined" || !("Notification" in window)) return;
-    if (Notification.permission === "granted") {
-      new Notification(title, { body, icon: "/icon-192.png" });
+    if (Notification.permission !== "granted") return;
+
+    // Prefer service worker notification (better on mobile)
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({
+        type: "NOTIFY",
+        title,
+        body,
+        url,
+      });
+      return;
     }
+
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.ready.then((reg) => {
+        reg.showNotification(title, {
+          body,
+          icon: "/icon-192.png",
+          data: { url },
+          tag: "lagos-girls",
+          renotify: true,
+        });
+      }).catch(() => {
+        new Notification(title, { body, icon: "/icon-192.png" });
+      });
+      return;
+    }
+
+    new Notification(title, { body, icon: "/icon-192.png" });
   } catch {}
 }
 
@@ -703,6 +748,11 @@ export default function Home() {
     }
 
     setMessage("Payment marked — wait for confirmation. Admin unlocks after verify.");
+    notifyPhone(
+      "Payment submitted",
+      `${label} — screenshot sent. Waiting for admin to confirm.`,
+      "/"
+    );
     setPaySheet(null);
     setUnlockTarget(null);
     setShowChatBook(false);
@@ -725,6 +775,10 @@ export default function Home() {
     obs.observe(el);
     return () => obs.disconnect();
   }, [view, feedHasMore, feedPage, posts.length]);
+
+  useEffect(() => {
+    registerLagosSW();
+  }, []);
 
   useEffect(() => {
     if (view === "reels") {
