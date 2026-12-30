@@ -1786,6 +1786,7 @@ async function requestService(
               message: body,
               history,
               girlName,
+              girlId: chat.girl_id || chat.girl?.id,
               traits,
               services: servicesList,
               memory,
@@ -3231,7 +3232,7 @@ async function requestService(
         )}
 
         {/* ========== CREATE ========== */}
-        {view === "create" && (
+        {view === "create" && profile?.role === "GIRL" && (
           <div className="p-4 space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold">{isStory ? "Add to Story" : "Create Post"}</h2>
@@ -5392,16 +5393,30 @@ async function requestService(
                 <path d="M21 21l-4.3-4.3" />
               </svg>
             </button>
-            <button
-              onClick={() => setView("create")}
-              className={`nav-item ${view === "create" ? "text-white" : "text-gray-500"}`}
-              aria-label="Post"
-            >
-              <svg width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <path d="M12 8v8M8 12h8" />
-              </svg>
-            </button>
+            {profile?.role === "GIRL" ? (
+              <button
+                onClick={() => setView("create")}
+                className={`nav-item ${view === "create" ? "text-white" : "text-gray-500"}`}
+                aria-label="Post"
+              >
+                <svg width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <path d="M12 8v8M8 12h8" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                onClick={() => setView("messages")}
+                className={`nav-item ${
+                  view === "messages" || view === "chat" ? "text-white" : "text-gray-500"
+                }`}
+                aria-label="Messages"
+              >
+                <svg width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+                </svg>
+              </button>
+            )}
             <button
               onClick={() => {
                 setView("reels");
