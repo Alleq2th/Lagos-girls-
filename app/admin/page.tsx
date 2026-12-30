@@ -128,6 +128,8 @@ export default function AdminPage() {
   // Unlocks (local queue until DB table exists)
   const [pendingUnlocks, setPendingUnlocks] = useState<any[]>([]);
   const [hotLeads, setHotLeads] = useState<any[]>([]);
+  const [postPulseCount, setPostPulseCount] = useState(0);
+  const [postPulseLabel, setPostPulseLabel] = useState("");
 
   // Stats
   const [stats, setStats] = useState({
@@ -142,35 +144,78 @@ export default function AdminPage() {
   const avatarRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Phone pop-up when a new unlock/payment request arrives
+  // Poll unlocks, accounts, hot leads for phone alerts
   useEffect(() => {
     if (!isAuthenticated) return;
-    let lastCount = -1;
     const tick = async () => {
       try {
         await loadUnlockRequests();
+        await loadAccounts();
+        await loadHotLeads();
+        await loadConversations();
+        await loadPostPulse();
       } catch {}
     };
-    const id = setInterval(tick, 20000);
-    tick();
+    const id = setInterval(tick, 25000);
     return () => clearInterval(id);
   }, [isAuthenticated]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    if (pendingUnlocks.length <= 0) return;
+    if (Notification.permission !== "granted") return;
     try {
-      const prev = Number(sessionStorage.getItem("lg_unlock_n") || "0");
-      if (pendingUnlocks.length > prev && prev >= 0 && Notification.permission === "granted") {
+      // Unlocks / payments
+      const prevU = Number(sessionStorage.getItem("lg_unlock_n") || "-1");
+      if (pendingUnlocks.length > prevU && prevU >= 0) {
         const newest = pendingUnlocks[0];
         notifyAdminPhone(
           "New payment / unlock",
           `${newest?.label || "Request"} — ${newest?.user || newest?.user_id || "user"}`
         );
       }
-      sessionStorage.setItem("lg_unlock_n", String(pendingUnlocks.length));
+      if (pendingUnlocks.length >= 0) {
+        sessionStorage.setItem("lg_unlock_n", String(pendingUnlocks.length));
+      }
+
+      // New accounts (signups)
+      const prevA = Number(sessionStorage.getItem("lg_acct_n") || "-1");
+      if (accounts.length > prevA && prevA >= 0) {
+        const gain = accounts.length - prevA;
+        notifyAdminPhone(
+          "New account" + (gain > 1 ? "s" : ""),
+          `${gain} new profile${gain > 1 ? "s" : ""} on Lagos Girls`
+        );
+      }
+      if (accounts.length >= 0) {
+        sessionStorage.setItem("lg_acct_n", String(accounts.length));
+      }
+
+      // Hot leads (money intent)
+      const prevH = Number(sessionStorage.getItem("lg_hot_n") || "-1");
+      if (hotLeads.length > prevH && prevH >= 0) {
+        notifyAdminPhone(
+          "Hot lead",
+          `${hotLeads.length} pay/book intent message(s) — open Hot Leads`
+        );
+      }
+      if (hotLeads.length >= 0) {
+        sessionStorage.setItem("lg_hot_n", String(hotLeads.length));
+      }
+
+      // New posts (any girl / content)
+      const prevP = Number(sessionStorage.getItem("lg_post_n") || "-1");
+      if (postPulseCount > prevP && prevP >= 0) {
+        const gain = postPulseCount - prevP;
+        notifyAdminPhone(
+          gain > 1 ? "New posts" : "New post",
+          postPulseLabel || `${gain} new post(s) on the feed`
+        );
+      }
+      if (postPulseCount >= 0) {
+        sessionStorage.setItem("lg_post_n", String(postPulseCount));
+      }
     } catch {}
-  }, [pendingUnlocks, isAuthenticated]);
+  }, [pendingUnlocks, accounts, hotLeads, postPulseCount, postPulseLabel, isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -179,6 +224,7 @@ export default function AdminPage() {
       loadConversations();
       loadHotLeads();
       loadUnlockRequests();
+      loadPostPulse();
       (async () => {
         try {
           const { data } = await supabase
@@ -243,6 +289,27 @@ export default function AdminPage() {
       })();
     }
   }, [selectedAccount]);
+
+  async function loadPostPulse() {
+    try {
+      const { count, error } = await supabase
+        .from("posts")
+        .select("id", { count: "exact", head: true });
+      if (!error && typeof count === "number") {
+        setPostPulseCount(count);
+      }
+      // Latest girl-ish post caption for notification text
+      const { data } = await supabase
+        .from("posts")
+        .select("id, caption, created_at, profiles(username, role)")
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (data?.[0]) {
+        const u = (data[0] as any).profiles?.username || "someone";
+        setPostPulseLabel(`@${u} posted`);
+      }
+    } catch {}
+  }
 
   async function loadAccounts() {
     // select * so missing optional columns never wipe the whole list
