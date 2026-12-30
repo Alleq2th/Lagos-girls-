@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { personaForGirl, buildPersonaSystemBlock } from "../../../lib/personas";
+import { personaForGirl, buildPersonaSystemBlock } from "../../lib/personas";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
