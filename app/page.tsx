@@ -208,6 +208,22 @@ function notifyPhone(title: string, body: string, url = "/") {
   } catch {}
 }
 
+
+function generateFreakyUsername() {
+  const a = [
+    "spicy", "naughty", "soft", "wild", "sweet", "hot", "pretty", "thick",
+    "baby", "sugar", "pink", "lagos", "viibe", "freaky", "smooth", "rich",
+  ];
+  const b = [
+    "girl", "babe", "queen", "doll", "honey", "lips", "curves", "night",
+    "body", "angel", "wave", "kiss", "fire", "vibes", "mami", "fine",
+  ];
+  const x = a[Math.floor(Math.random() * a.length)];
+  const y = b[Math.floor(Math.random() * b.length)];
+  const n = Math.floor(10 + Math.random() * 89);
+  return `${x}${y}${n}`.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 18);
+}
+
 function feedUserKey(session: any) {
   return session?.user?.id || "anon";
 }
@@ -1084,26 +1100,30 @@ export default function Home() {
         .eq("username", baseName)
         .maybeSingle();
 
-      if (byName && byName.id !== user.id) {
-        // Broken link: auth user ≠ profile that owns the username
-        setMessage(
-          `This account needs a reset. Log out and try again, or contact support.`
-        );
-        await supabase.auth.signOut();
-        setSession(null);
-        setProfile(null);
-        setView("auth");
-        return null;
-      }
-
-      // Fresh account — use unique username if needed
+      // Username taken by a different profile id → pick a free username (never hard-logout)
       let username = baseName;
-      if (byName?.id === user.id) {
-        // shouldn't happen (would have found by id)
+      if (byName && byName.id !== user.id) {
+        const suffix = String(user.id).replace(/-/g, "").slice(0, 6);
+        username = `${baseName}${suffix}`.slice(0, 24);
+        // ensure unique
+        for (let i = 0; i < 5; i++) {
+          const tryName = i === 0 ? username : `${baseName}${suffix}${i}`.slice(0, 24);
+          const { data: clash } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("username", tryName)
+            .maybeSingle();
+          if (!clash) {
+            username = tryName;
+            break;
+          }
+        }
+      } else if (byName?.id === user.id) {
         setProfile(byName);
         return byName;
       }
-      // no conflict — create profile
+
+      // Create profile for this auth user (repairs orphan sessions)
       const role = user.user_metadata?.role || "GUY";
       const defaultServices =
         role === "GIRL"
@@ -2462,13 +2482,24 @@ async function requestService(
           <h1 className="text-3xl font-bold text-pink-500 text-center mb-2 drop-shadow-lg">Lagos Girls</h1>
           <p className="text-center text-[13px] text-pink-200/80 mb-6">Lagos · naughty · private</p>
           <div className="bg-black/70 backdrop-blur-md border border-zinc-700/80 rounded-2xl p-6 space-y-4 shadow-2xl shadow-pink-900/20">
-            <input
-              type="text"
-              placeholder="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 pr-14"
+              />
+              <button
+                type="button"
+                title="Generate username"
+                onClick={() => setUsername(generateFreakyUsername())}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg bg-zinc-700 hover:bg-pink-600 text-lg flex items-center justify-center"
+              >
+                🎲
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500 -mt-2">Tap the dice for a random username</p>
             <div className="relative">
               <input
                 type={showPassword ? "text" : "password"}
