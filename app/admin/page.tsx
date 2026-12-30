@@ -2,6 +2,26 @@
 
 import { useState, useEffect, useRef } from "react";
 
+function generateFreakyUsername() {
+  const a = ["spicy","naughty","soft","wild","sweet","hot","pretty","thick","baby","sugar","pink","lagos","freaky","smooth","rich"];
+  const b = ["girl","babe","queen","doll","honey","lips","curves","night","body","angel","kiss","fire","vibes","mami","fine"];
+  const x = a[Math.floor(Math.random() * a.length)];
+  const y = b[Math.floor(Math.random() * b.length)];
+  const n = Math.floor(10 + Math.random() * 89);
+  return `${x}${y}${n}`.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 18);
+}
+function generateDisplayName(fromUser?: string) {
+  const cute = ["Baby","Honey","Queen","Doll","Angel","Mami","Sugar","Bae","Kitty","Goddess"];
+  const base = fromUser ? fromUser.replace(/[0-9]/g, "") : "";
+  const c = cute[Math.floor(Math.random() * cute.length)];
+  if (base && base.length > 2) {
+    const pretty = base.charAt(0).toUpperCase() + base.slice(1);
+    return `${c} ${pretty}`.slice(0, 28);
+  }
+  return `${c} ${cute[(Math.floor(Math.random()*cute.length)+1)%cute.length]}`.slice(0, 28);
+}
+
+
 function notifyAdminPhone(title: string, body: string) {
   try {
     if (typeof window === "undefined" || !("Notification" in window)) return;
@@ -2059,18 +2079,43 @@ export default function AdminPage() {
             {/* Create */}
             <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
               <h3 className="font-bold mb-3">Create fake account</h3>
-              <input
-                placeholder="Username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 mb-2 text-sm"
-              />
-              <input
-                placeholder="Display name"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 mb-2 text-sm"
-              />
+              <div className="flex gap-2 mb-2">
+                <input
+                  placeholder="Username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm"
+                />
+                <button
+                  type="button"
+                  title="Random username"
+                  onClick={() => {
+                    const u = generateFreakyUsername();
+                    setUsername(u);
+                    setDisplayName(generateDisplayName(u));
+                  }}
+                  className="w-11 shrink-0 bg-zinc-700 hover:bg-pink-600 rounded-xl text-lg"
+                >
+                  🎲
+                </button>
+              </div>
+              <div className="flex gap-2 mb-2">
+                <input
+                  placeholder="Display name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="flex-1 bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-2.5 text-sm"
+                />
+                <button
+                  type="button"
+                  title="Random display name"
+                  onClick={() => setDisplayName(generateDisplayName(username))}
+                  className="w-11 shrink-0 bg-zinc-700 hover:bg-pink-600 rounded-xl text-lg"
+                >
+                  🎲
+                </button>
+              </div>
+              <p className="text-[10px] text-gray-500 mb-2">Dice fills username + matching display name</p>
               <input
                 placeholder="Bio"
                 value={bio}
