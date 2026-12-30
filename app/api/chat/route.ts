@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { personaForGirl, buildPersonaSystemBlock } from "../../../lib/personas";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -105,16 +106,20 @@ export async function POST(req: NextRequest) {
       message,
       history = [],
       girlName,
+      girlId,
       traits,
       services = [],
       memory = [],
+      personaId,
     } = body as {
       message: string;
       history: Msg[];
       girlName?: string;
+      girlId?: string;
       traits?: Record<string, number>;
       services?: { name: string; price: number }[];
       memory?: string[];
+      personaId?: string;
     };
 
     if (!message || typeof message !== "string") {
@@ -130,13 +135,17 @@ export async function POST(req: NextRequest) {
     const timeLabel =
       hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 22 ? "evening" : "late night";
 
-    const system = buildSystemPrompt({
-      girlName,
-      traits,
-      services: Array.isArray(services) ? services : [],
-      timeLabel,
-      memory: Array.isArray(memory) ? memory : [],
-    });
+    const card = personaForGirl(String(personaId || girlId || girlName || "girl"));
+    const system =
+      buildSystemPrompt({
+        girlName,
+        traits,
+        services: Array.isArray(services) ? services : [],
+        timeLabel,
+        memory: Array.isArray(memory) ? memory : [],
+      }) +
+      "\n\n" +
+      buildPersonaSystemBlock(card, girlName || "her");
 
     const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: system },
@@ -192,7 +201,7 @@ export async function POST(req: NextRequest) {
         .trim();
 
       if (reply) {
-        return NextResponse.json({ reply, model });
+        return NextResponse.json({ reply, model, persona: card.id, personaLabel: card.label });
       }
     }
 
